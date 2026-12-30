@@ -3,8 +3,21 @@ window.Sound = (() => {
   let ac, out, wet, noiseBuf, song, muted = false;
   const now = () => ac.currentTime;
 
+  // มือถือยอมให้มีเสียงตอนยกนิ้ว (touchend / pointerup) ไม่ใช่ตอนแตะลง จึงต้องปลุกเสียงซ้ำตรงนั้น
+  function unlock() {
+    if (!ac) return;
+    if (ac.state !== 'running') {
+      ac.resume().catch(() => {});
+      const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
+    }
+    if (song && song.paused && !document.hidden) song.play().catch(() => {});
+  }
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(t => addEventListener(t, unlock, true));
+
   function start(file) {
-    if (ac) { ac.resume(); return; }
+    if (ac) { unlock(); return; }
+    // iPhone: ให้มีเสียงแม้เปิดโหมดเงียบอยู่ (iOS 16.4 ขึ้นไป) กดปุ่มลำโพงเพื่อปิดเสียงได้
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     out = ac.createGain(); out.gain.value = muted ? 0 : 1;
     const comp = ac.createDynamicsCompressor();
@@ -70,6 +83,7 @@ window.Sound = (() => {
 
   const S = {
     start,
+    state: () => ac ? ac.state : 'none',
     bells: list => ac && list.forEach((m, i) => bell(m, now() + i * .07, .11)),
     whoosh: (len = 1) => { if (!ac) return; hiss(now(), len, .07, 'bandpass', 500, 2600, 2); tone(700, now(), len, .012, 'sine', 1900); },
     boom: (s = 1) => {
